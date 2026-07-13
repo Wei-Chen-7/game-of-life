@@ -6,6 +6,13 @@ rule is any ``B{birth}/S{survival}`` string — Conway's Life is just the defaul
 """
 
 from .grid import Grid, neighbor_counts, step
+from .patterns import (
+    PATTERNS,
+    bounding_box,
+    get_pattern,
+    pattern_names,
+    to_board,
+)
 from .rules import (
     DAY_AND_NIGHT,
     HIGHLIFE,
@@ -18,14 +25,22 @@ from .rules import (
 __version__ = "0.1.0"
 
 __all__ = [
+    # engine
     "Grid",
     "step",
     "neighbor_counts",
+    # rules
     "Rule",
     "LIFE",
     "HIGHLIFE",
     "DAY_AND_NIGHT",
     "SEEDS",
     "PRESETS",
+    # patterns
+    "PATTERNS",
+    "get_pattern",
+    "pattern_names",
+    "bounding_box",
+    "to_board",
     "__version__",
 ]

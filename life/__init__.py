@@ -13,6 +13,7 @@ from .patterns import (
     pattern_names,
     to_board,
 )
+from .plotting import board_figure, save_board, save_gif, save_montage
 from .rules import (
     DAY_AND_NIGHT,
     HIGHLIFE,
@@ -42,5 +43,10 @@ __all__ = [
     "pattern_names",
     "bounding_box",
     "to_board",
+    # plotting
+    "board_figure",
+    "save_board",
+    "save_montage",
+    "save_gif",
     "__version__",
 ]

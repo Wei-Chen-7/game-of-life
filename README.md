@@ -68,14 +68,14 @@ assert np.array_equal(moved, np.roll(np.roll(start.cells, 1, 0), 1, 1))
 The pattern library stores each shape as `(row, col)` coordinates, grouped by
 behaviour:
 
-| kind        | patterns                          | behaviour                                   |
-|-------------|-----------------------------------|---------------------------------------------|
-| still lifes | `block`, `beehive`, `loaf`        | never change                                |
-| oscillators | `blinker`, `toad`, `beacon`       | period 2                                    |
-|             | `pulsar`                          | period 3                                    |
-| spaceships  | `glider`                          | translates `(+1, +1)` every 4 generations   |
-|             | `lwss` (lightweight spaceship)    | translates 2 cells every 4 generations      |
-| guns        | `gosper_glider_gun`               | emits one glider every 30 generations       |
+| kind        | patterns                                              | behaviour                                   |
+|-------------|-------------------------------------------------------|---------------------------------------------|
+| still lifes | `block`, `beehive`, `loaf`, `tub`, `boat`, `ship`, `pond` | never change                            |
+| oscillators | `blinker`, `toad`, `beacon`                           | period 2                                    |
+|             | `pulsar`                                              | period 3                                    |
+| spaceships  | `glider`                                              | translates `(+1, +1)` every 4 generations   |
+|             | `lwss` (lightweight spaceship)                        | translates 2 cells every 4 generations      |
+| guns        | `gosper_glider_gun`                                   | emits one glider every 30 generations       |
 
 ![A montage of the named patterns](figures/patterns.png)
 
@@ -119,6 +119,90 @@ g.step(50)
 Rule.parse("B36/S23") == HIGHLIFE      # True
 ```
 
+## Loading patterns from the wild
+
+Life patterns are distributed as **RLE**, so any pattern from LifeWiki or Golly
+can be pasted in directly:
+
+```python
+from life import Grid, parse_rle
+
+pattern = parse_rle("""
+#N Gosper glider gun
+x = 36, y = 9, rule = B3/S23
+24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o
+4bobo$10bo5bo7bo$11bo3bo$12b2o!
+""")
+
+pattern.name          # 'Gosper glider gun'
+pattern.population    # 36
+grid = Grid.empty((100, 100)).place(pattern.coordinates(), top=1, left=1)
+```
+
+`format_rle` writes the format back out. This doubles as a check on the pattern
+library: the test suite decodes the canonical gun file above and asserts it
+equals the coordinates typed into `life/patterns.py`, so the hand-entered
+patterns are validated against an outside source rather than against themselves.
+
+## What a soup leaves behind
+
+`life.census` names the debris left by a random field. It evolves the soup until
+the board repeats a state, splits it into clumps, evolves each clump on its own
+to measure its period and how far it travels, and matches the result against the
+pattern library up to translation, the eight square symmetries and any phase.
+
+![A settled soup and a tally of the objects in twelve soups](figures/census.png)
+
+Two details matter more than they look:
+
+- **Objects two cells apart are not independent.** The dead cell between them
+  counts live neighbours from both, so it can come alive and the pair evolves as
+  one object. Clumps are therefore grouped by dilating the board before
+  labelling.
+- **The board is a torus, but `scipy.ndimage` labelling is not.** An object
+  straddling the array edge was being split into phantom fragments — including
+  lone cells that cannot exist in a settled board. The board is rolled so the
+  seam falls in the middle of its largest empty band.
+
+A seeded 100×100 soup at 30% density settles into a **period-2 cycle at
+generation 1056** with a constant population of 283, leaving 46 objects with
+nothing left reacting. Across 12 soups (80×80, 35% density) the ordering matches
+the known Life statistics:
+
+```
+block   33%   blinker 15%   beehive 10%   loaf 5%   boat 4%   tub 1%
+```
+
+About a third of the objects are not named: mostly genuine still lifes outside
+the library (long boats, barges, ships at 8–12 cells) and pairs of objects close
+enough to be grouped together. They are counted and bucketed rather than quietly
+dropped, so the totals account for every clump on the board.
+
+## Langton's ant
+
+A different automaton on the same board, and the toolkit's other rule: on a white
+cell turn right, on a black cell turn left, flipping each cell as you leave it.
+Nothing in those two sentences mentions a highway.
+
+![Langton's ant: a chaotic blob at 5,000 steps, and a highway at 20,000](figures/langtons_ant.png)
+
+```python
+from life import LangtonsAnt, find_highway
+
+find_highway(max_steps=20_000)     # (9895, (2, -2))
+LangtonsAnt().step(20_000).population   # 1872 black cells
+```
+
+Measured on an empty 600×600 board starting at the centre: the trail is chaotic
+for **9,895 steps**, and from there the ant repeats a **104-step cycle**, moving
+`(2, -2)` and laying down exactly **12 black cells** every cycle, forever. The
+tests pin all four numbers and also check that the chaotic phase is *not*
+periodic, so the result is a measurement rather than a constant someone typed in.
+
+Unlike Life, the ant is inherently sequential — each step depends on the cell the
+last one landed on — so its loop is a real Python loop over steps. It is still
+quick: 20,000 steps run in well under a second.
+
 ## Examples
 
 Each script runs headless (Matplotlib's Agg backend) and writes into `figures/`:
@@ -127,6 +211,8 @@ Each script runs headless (Matplotlib's Agg backend) and writes into `figures/`:
 python examples/glider_gun.py     # -> figures/glider_gun.gif   (the animation above)
 python examples/oscillators.py    # -> figures/patterns.png     (the montage above)
 python examples/random_soup.py    # -> figures/random_soup.png
+python examples/soup_census.py    # -> figures/census.png
+python examples/langtons_ant.py   # -> figures/langtons_ant.png
 ```
 
 `random_soup.py` evolves a seeded 100×100 field at 30% density and plots its
@@ -150,11 +236,17 @@ exact and deterministic:
   LWSS is shifted 2 cells after 4;
 - the Gosper gun's population grows by exactly 5 every 30 generations;
 - rulestrings round-trip, and non-Life presets (HighLife's birth-on-6, Seeds
-  having no survivors) behave as documented.
+  having no survivors) behave as documented;
+- the canonical RLE gun file decodes to the built-in gun, and every named
+  pattern survives a format/parse round trip;
+- the census reports a hand-built board object for object, and handles objects
+  that interact or straddle the torus seam;
+- Langton's ant reaches its highway at step 9895 and then adds 12 cells per
+  104-step cycle.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q          # 41 passed
+python -m pytest -q          # 107 passed
 ```
 
 ## Layout
@@ -164,6 +256,9 @@ life/
   grid.py       toroidal board + vectorized step (the engine)
   rules.py      Rule type, B/S parsing, named presets
   patterns.py   named patterns as coordinates
+  rle.py        RLE import/export for patterns from the wild
+  census.py     identify the objects a settled soup leaves behind
+  ant.py        Langton's ant
   plotting.py   headless board / montage / GIF helpers
 tests/          rule-validating pytest suite
 examples/       runnable scripts that save figures & GIFs

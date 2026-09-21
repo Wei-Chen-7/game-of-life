@@ -18,11 +18,13 @@ The public API is small on purpose:
 * :class:`Rule` and the named presets (:data:`LIFE`, :data:`HIGHLIFE`, …);
 * the pattern helpers (:func:`get_pattern`, :func:`to_board`, …);
 * :func:`parse_rle` / :func:`format_rle` to read and write patterns from the wild;
+* :func:`census` to name what a random soup leaves behind;
 * :class:`LangtonsAnt` – a different cellular automaton entirely;
 * the plotting helpers (:func:`save_board`, :func:`save_montage`, :func:`save_gif`).
 """
 
 from .ant import DIRECTIONS, HIGHWAY_PERIOD, LangtonsAnt, find_highway
+from .census import analyze, census, components, identify, settle
 from .grid import Grid, neighbor_counts, step
 from .patterns import (
     PATTERNS,
@@ -66,6 +68,12 @@ __all__ = [
     "RLEPattern",
     "parse_rle",
     "format_rle",
+    # census
+    "census",
+    "settle",
+    "components",
+    "analyze",
+    "identify",
     # Langton's ant
     "LangtonsAnt",
     "find_highway",

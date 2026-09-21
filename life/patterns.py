@@ -4,7 +4,8 @@ Every pattern is a list of live-cell coordinates relative to the top-left of
 its own bounding box, so it can be stamped anywhere on a board.  Patterns are
 grouped by behaviour:
 
-* **still lifes** — never change: ``block``, ``beehive``, ``loaf``;
+* **still lifes** — never change: ``block``, ``beehive``, ``loaf``, ``tub``,
+  ``boat``, ``ship``, ``pond``;
 * **oscillators** — return to their start after a fixed period: ``blinker`` and
   ``toad`` and ``beacon`` (period 2), ``pulsar`` (period 3);
 * **spaceships** — translate across the board: ``glider`` and ``lwss``;
@@ -49,6 +50,29 @@ _LOAF = _grid_to_coords([
     "O..O",
     ".O.O",
     "..O.",
+])
+# The other still lifes that random soups throw up constantly; having them
+# named lets the census (life.census) identify most of what a soup leaves behind.
+_TUB = _grid_to_coords([
+    ".O.",
+    "O.O",
+    ".O.",
+])
+_BOAT = _grid_to_coords([
+    "OO.",
+    "O.O",
+    ".O.",
+])
+_SHIP = _grid_to_coords([
+    "OO.",
+    "O.O",
+    ".OO",
+])
+_POND = _grid_to_coords([
+    ".OO.",
+    "O..O",
+    "O..O",
+    ".OO.",
 ])
 
 # -- oscillators -----------------------------------------------------------
@@ -115,6 +139,10 @@ PATTERNS: dict[str, list[tuple[int, int]]] = {
     "block": _BLOCK,
     "beehive": _BEEHIVE,
     "loaf": _LOAF,
+    "tub": _TUB,
+    "boat": _BOAT,
+    "ship": _SHIP,
+    "pond": _POND,
     "blinker": _BLINKER,
     "toad": _TOAD,
     "beacon": _BEACON,

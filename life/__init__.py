@@ -17,6 +17,7 @@ The public API is small on purpose:
 * :func:`step`, :func:`neighbor_counts` – the functional core;
 * :class:`Rule` and the named presets (:data:`LIFE`, :data:`HIGHLIFE`, …);
 * the pattern helpers (:func:`get_pattern`, :func:`to_board`, …);
+* :func:`parse_rle` / :func:`format_rle` to read and write patterns from the wild;
 * :class:`LangtonsAnt` – a different cellular automaton entirely;
 * the plotting helpers (:func:`save_board`, :func:`save_montage`, :func:`save_gif`).
 """
@@ -31,6 +32,7 @@ from .patterns import (
     to_board,
 )
 from .plotting import board_figure, save_board, save_gif, save_montage
+from .rle import RLEPattern, format_rle, parse_rle
 from .rules import (
     DAY_AND_NIGHT,
     HIGHLIFE,
@@ -60,6 +62,10 @@ __all__ = [
     "pattern_names",
     "bounding_box",
     "to_board",
+    # RLE import/export
+    "RLEPattern",
+    "parse_rle",
+    "format_rle",
     # Langton's ant
     "LangtonsAnt",
     "find_highway",

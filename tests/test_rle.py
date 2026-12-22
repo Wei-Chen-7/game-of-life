@@ -82,3 +82,35 @@ def test_parsed_gun_actually_behaves_like_a_gun():
     pops = grid.population_history(60)
     assert int(pops[30]) - int(pops[0]) == 5
     assert int(pops[60]) - int(pops[30]) == 5
+
+
+def test_exporting_keeps_the_rule_the_pattern_carries():
+    """A HighLife grid or pattern must not be written out as Life."""
+    from life import Grid
+
+    text = format_rle(Grid.empty((6, 6), rule=HIGHLIFE).place("block"))
+    assert parse_rle(text).rule == HIGHLIFE
+    assert parse_rle(format_rle(parse_rle(text))).rule == HIGHLIFE
+    # An explicit rule still wins.
+    assert parse_rle(format_rle(parse_rle(text), rule=LIFE)).rule == LIFE
+
+
+def test_wrapping_never_splits_a_count_from_its_tag():
+    """Other readers may not accept a line break inside a run such as `12b`."""
+    board = np.zeros((1, 3000), dtype=np.uint8)
+    board[0, ::13] = 1
+    text = format_rle(board)
+    body = text.splitlines()[1:]
+    assert len(body) > 1
+    assert all(len(line) <= 70 and not line[-1].isdigit() for line in body)
+    assert np.array_equal(parse_rle(text).cells, board)
+
+
+def test_two_letter_states_are_one_cell():
+    """`pA`..`yO` are single multi-state cells, not two live cells."""
+    assert parse_rle("x = 5, y = 1\n.2pAAyO!").cells.tolist() == [[0, 1, 1, 1, 1]]
+
+
+def test_space_between_count_and_tag_keeps_the_count():
+    """`3 o` is three cells, not one."""
+    assert parse_rle("3 o$ 2 b o!").cells.tolist() == [[1, 1, 1], [0, 0, 1]]

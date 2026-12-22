@@ -1,8 +1,8 @@
 """``life`` — Conway's Game of Life and a small cellular-automata toolkit.
 
 A compact, NumPy-vectorised engine for two-state totalistic cellular automata.
-The board is toroidal, the step is a single convolution plus a lookup, and the
-rule is any ``B{birth}/S{survival}`` string — Conway's Life is just the default.
+The board is toroidal, the step is a neighbour-count convolution plus a lookup,
+and the rule is any ``B{birth}/S{survival}`` string — Conway's Life is just the default.
 
 Quick start
 -----------

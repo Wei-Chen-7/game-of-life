@@ -95,8 +95,8 @@ class Rule:
         turn the rule into two vectorised fancy-indexes.
         """
         alive = board.astype(bool)
-        born = ~alive & self._birth_lut[neighbors]
-        survives = alive & self._survival_lut[neighbors]
+        born = ~alive & self._birth_lut.take(neighbors)
+        survives = alive & self._survival_lut.take(neighbors)
         return (born | survives).astype(np.uint8)
 
     # -- dunder helpers ----------------------------------------------------

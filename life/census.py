@@ -16,8 +16,8 @@ Anything unrecognised is still counted, bucketed by period and size, so the
 totals always account for every clump on the board.
 
 A caveat worth stating: the board is a torus, so a glider never escapes.  It
-circles around and eventually crashes into the debris, which restarts local
-activity.  A soup therefore does not necessarily freeze completely, and the
+circles around, and unless its lane is clear it crashes into the debris, which
+restarts local activity.  A soup may therefore take a long time to settle, and the
 census reports whatever is genuinely still in motion as ``unsettled`` rather
 than pretending otherwise.
 """
@@ -31,7 +31,7 @@ from scipy.ndimage import binary_dilation, find_objects, label
 
 from .grid import Grid, step
 from .patterns import to_board
-from .rules import LIFE
+from .rules import LIFE, Rule
 
 __all__ = [
     "settle",
@@ -87,9 +87,9 @@ def settle(grid: Grid, max_generations: int = 2000) -> Grid:
     """Evolve ``grid`` in place until it repeats a state exactly, or the cap.
 
     Returns the grid.  Detection is by exact board hash, so a field that has
-    frozen into still lifes and blinkers stops early.  A board with a glider
-    still circling the torus never repeats exactly and runs to
-    ``max_generations``.
+    frozen into still lifes and blinkers stops early.  A glider circling a clear
+    lane also repeats, but only once it is back where it started: ``4 * n``
+    generations on an ``n`` by ``n`` board.
     """
     seen: set[bytes] = set()
     for _ in range(max_generations):
@@ -139,6 +139,32 @@ def _cut_torus(cells: np.ndarray) -> np.ndarray:
     return np.roll(np.roll(cells, -shift_r, axis=0), -shift_c, axis=1)
 
 
+def _join_across_seam(labelled: np.ndarray, count: int) -> set[int]:
+    """Merge labels that touch across the array edge, in place.
+
+    Rolling the board (:func:`_cut_torus`) keeps objects whole only when some
+    band of rows *and* some band of columns is empty, which a crowded board does
+    not offer.  Returns the labels that now span the seam.
+    """
+    parent = list(range(count + 1))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    for first, last in ((labelled[0], labelled[-1]), (labelled[:, 0], labelled[:, -1])):
+        for shift in (-1, 0, 1):  # 8-connectivity, so diagonals count
+            pairs = np.stack([first, np.roll(last, shift)], axis=1)
+            for a, b in np.unique(pairs[(pairs != 0).all(axis=1)], axis=0).tolist():
+                a, b = sorted((root(a), root(b)))
+                parent[b] = a
+
+    roots = [root(i) for i in range(count + 1)]
+    labelled[...] = np.array(roots)[labelled]
+    return {r for i, r in enumerate(roots) if r != i}
+
+
 def components(board, group_neighbours: bool = True) -> list[np.ndarray]:
     """Split a board into independent clumps, each cropped to its own box.
 
@@ -150,10 +176,22 @@ def components(board, group_neighbours: bool = True) -> list[np.ndarray]:
     """
     cells = board.cells if isinstance(board, Grid) else np.asarray(board)
     cells = _cut_torus((cells != 0).astype(np.uint8))
-    mask = binary_dilation(cells, structure=_CONNECTIVITY) if group_neighbours else cells
-    labelled, _ = label(mask, structure=_CONNECTIVITY)
+    if not cells.any():
+        return []
+    mask = cells
+    if group_neighbours:
+        wrapped = np.pad(cells, 1, mode="wrap")  # so the dilation is toroidal too
+        mask = binary_dilation(wrapped, structure=_CONNECTIVITY)[1:-1, 1:-1]
+    labelled, count = label(mask, structure=_CONNECTIVITY)
+    spanning = _join_across_seam(labelled, count)
     out = []
     for i, box in enumerate(find_objects(labelled), start=1):
+        if box is None:
+            continue  # merged into another label
+        if i in spanning:
+            # Roll this clump on its own: its rows and columns do have a gap.
+            out.append(_crop(_cut_torus(((labelled == i) & (cells != 0)).astype(np.uint8))))
+            continue
         # Keep only this clump's live cells; a neighbour may share the box.
         patch = ((labelled[box] == i) & (cells[box] != 0)).astype(np.uint8)
         if patch.any():
@@ -161,7 +199,8 @@ def components(board, group_neighbours: bool = True) -> list[np.ndarray]:
     return out
 
 
-def analyze(component: np.ndarray, max_period: int = 16, pad: int = 20):
+def analyze(component: np.ndarray, max_period: int = 16, pad: int = 20,
+            rule: Rule = LIFE):
     """Measure a clump's period and the distance it travels per period.
 
     The clump is placed on a generously padded empty board so it cannot interact
@@ -184,7 +223,7 @@ def analyze(component: np.ndarray, max_period: int = 16, pad: int = 20):
 
     current = board
     for period in range(1, max_period + 1):
-        current = step(current, LIFE)
+        current = step(current, rule)
         if not current.any():
             return None, None  # the clump annihilated itself
         if _key(current) == start_key:
@@ -232,15 +271,21 @@ def census(grid: Grid, max_generations: int = 2000) -> Counter:
     ``"other still life (n cells)"``, ``"other period-k oscillator"``,
     ``"other spaceship (period k)"`` or ``"unsettled (n cells)"``, so the counts
     account for every clump on the board.
+
+    Clumps are analysed under the grid's own rule.  The library names describe
+    Life behaviour, so under another rule a clump is only given a name if it
+    still behaves the way that name implies.
     """
     settle(grid, max_generations=max_generations)
     tally: Counter = Counter()
     for clump in components(grid):
         name = identify(clump)
-        if name is not None:
+        if name is not None and (
+            grid.rule == LIFE or analyze(clump, rule=grid.rule) == analyze(clump)
+        ):
             tally[name] += 1
             continue
-        period, displacement = analyze(clump)
+        period, displacement = analyze(clump, rule=grid.rule)
         size = int(clump.sum())
         if period is None:
             tally[f"unsettled ({size} cells)"] += 1

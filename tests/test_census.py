@@ -115,3 +115,29 @@ def test_census_of_a_seeded_soup_is_dominated_by_blocks_and_blinkers():
     assert sum(v for k, v in tally.items() if k.startswith("unsettled")) == 0
     # Blocks are the single most common object.
     assert tally.most_common(1)[0][0] == "block"
+
+
+@pytest.mark.parametrize(
+    "corners,group,expected",
+    [
+        # Two blocks interact across the only gaps there are to cut through.
+        ([(11, 11), (6, 7), (0, 3)], True, [4, 8]),
+        # No row or column is empty, so every cut goes through some block.
+        ([(8, 2), (10, 10), (3, 6), (1, 4), (11, 8), (3, 0)], False, [4, 4, 8, 8]),
+    ],
+)
+def test_components_do_not_depend_on_where_the_seam_falls(corners, group, expected):
+    """A torus has no edge, so shifting a crowded board must not change the split."""
+    grid = Grid.empty((12, 12))
+    for top, left in corners:
+        grid.place("block", top=top, left=left)
+    for dr in range(12):
+        for dc in range(12):
+            clumps = components(np.roll(grid.cells, (dr, dc), axis=(0, 1)), group)
+            assert sorted(int(c.sum()) for c in clumps) == expected
+
+
+def test_census_uses_the_rule_of_the_grid():
+    """Three cells in a row are a blinker in Life but frozen if nothing ever changes."""
+    grid = Grid.empty((20, 20), rule="B/S012345678").place("blinker", top=5, left=5)
+    assert dict(census(grid)) == {"other still life (3 cells)": 1}

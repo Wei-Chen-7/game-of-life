@@ -3,7 +3,7 @@
 Conway's Game of Life and a small cellular-automata toolkit, vectorized in NumPy.
 
 The board is a 2-D array with **toroidal** (wrap-around) boundaries. One
-generation is two array operations — count every cell's neighbours with a single
+generation is two array operations — count every cell's neighbours with a
 convolution, then apply a lookup table — so there is no Python loop over cells.
 Conway's Life is the default rule; any `B{birth}/S{survival}` rulestring works.
 
@@ -32,12 +32,16 @@ that cell by cell is an eight-fold nested loop; instead, convolve the board with
 1 1 1
 ```
 
-using `scipy.signal.convolve2d(..., boundary="wrap")`. The centre is zero so a
-cell never counts itself, and `boundary="wrap"` makes the edges periodic in one
-call — the whole neighbour count is a single vectorized operation. The rule is
-then two boolean lookup tables (one for birth counts, one for survival counts)
-indexed by the neighbour array, which is why an arbitrary `B/S` rule costs no
-more than Life:
+The centre is zero so a cell never counts itself. Put a one there and the kernel
+becomes separable: add up three rows, then three columns, and subtract the cell
+again at the end. That is five array operations on small integers, and it gives
+the same counts as `scipy.signal.convolve2d(..., boundary="wrap")` many times
+faster. Copying the board into a frame one cell larger, filled from the opposite
+edges, makes the edges periodic.
+
+The rule is then two boolean lookup tables (one for birth counts, one for
+survival counts) indexed by the neighbour array, which is why an arbitrary `B/S`
+rule costs no more than Life:
 
 ```python
 alive    = board.astype(bool)
@@ -162,7 +166,8 @@ Two details matter more than they look:
 - **The board is a torus, but `scipy.ndimage` labelling is not.** An object
   straddling the array edge was being split into phantom fragments — including
   lone cells that cannot exist in a settled board. The board is rolled so the
-  seam falls in the middle of its largest empty band.
+  seam falls in the middle of its largest empty band, and on a board too crowded
+  for a clean cut, labels that touch across the seam are merged.
 
 A seeded 100×100 soup at 30% density settles into a **period-2 cycle at
 generation 1056** with a constant population of 283, leaving 46 objects with
@@ -246,7 +251,7 @@ exact and deterministic:
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q          # 107 passed
+python -m pytest -q          # 127 passed
 ```
 
 ## Layout

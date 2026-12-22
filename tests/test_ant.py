@@ -105,3 +105,8 @@ def test_ant_does_not_wrap_during_the_run():
 def test_black_cell_counts(steps, expected):
     """Measured black-cell counts at fixed checkpoints (regression guard)."""
     assert LangtonsAnt(shape=(600, 600)).step(steps).population == expected
+
+
+def test_highway_is_found_at_the_last_step_that_can_confirm_it():
+    """Eight cycles after the onset is exactly enough evidence."""
+    assert find_highway(max_steps=ONSET + 8 * HIGHWAY_PERIOD) == (ONSET, DISPLACEMENT)

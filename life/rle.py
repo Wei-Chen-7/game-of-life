@@ -81,7 +81,8 @@ def parse_rle(text: str) -> RLEPattern:
     The header's ``x``/``y`` set the board size when present; otherwise the
     board is cropped to the cells that were actually decoded.  Both ``b`` and
     ``.`` are accepted for a dead cell, and any other letter counts as alive
-    (multi-state files collapse onto "alive").
+    (multi-state files collapse onto "alive", including the two-letter states
+    ``pA`` to ``yO``, which are one cell each).
     """
     name: str | None = None
     comments: list[str] = []
@@ -114,10 +115,15 @@ def parse_rle(text: str) -> RLEPattern:
     live: list[tuple[int, int]] = []
     row = col = 0
     run = ""
-    for ch in "".join(body_parts):
+    # A prefix ``p``..``y`` before ``A``..``X`` extends the state number; it is not
+    # a cell of its own, and once everything is "alive" it carries no information.
+    body = re.sub(r"[p-y](?=[A-X])", "", "".join(body_parts))
+    for ch in body:
         if ch.isdigit():
             run += ch
             continue
+        if ch.isspace():
+            continue  # keep a pending count: "3 o" is still three cells
         count = int(run) if run else 1
         run = ""
         if ch == "!":
@@ -130,7 +136,7 @@ def parse_rle(text: str) -> RLEPattern:
         elif ch.isalpha():
             live.extend((row, col + i) for i in range(count))
             col += count
-        # anything else (stray punctuation/whitespace) is ignored
+        # anything else (stray punctuation) is ignored
 
     if live:
         coords = np.array(live, dtype=int)
@@ -147,13 +153,17 @@ def parse_rle(text: str) -> RLEPattern:
     return RLEPattern(cells=cells, rule=rule or LIFE, name=name, comments=comments)
 
 
-def format_rle(cells, rule: Rule = LIFE, name: str | None = None,
+def format_rle(cells, rule: Rule | None = None, name: str | None = None,
                comments=None, wrap: int = 70) -> str:
     """Encode a board as an RLE string.
 
     Trailing dead cells in a row and trailing empty rows are omitted, as the
-    format intends, and body lines are wrapped at ``wrap`` characters.
+    format intends, and body lines are wrapped at ``wrap`` characters without
+    splitting a count from its tag.  ``rule`` defaults to the rule ``cells``
+    carries (a :class:`~life.grid.Grid` or :class:`RLEPattern`), else Life.
     """
+    if rule is None:
+        rule = getattr(cells, "rule", LIFE)
     cells = cells.cells if hasattr(cells, "cells") else np.asarray(cells)
     cells = (cells != 0).astype(np.uint8)
     rows, cols = cells.shape
@@ -193,6 +203,11 @@ def format_rle(cells, rule: Rule = LIFE, name: str | None = None,
     # Collapse runs of empty rows ("$$$" -> "3$") the way the format prefers.
     body = re.sub(r"\${2,}", lambda m: f"{len(m.group(0))}$", body)
 
-    for i in range(0, len(body), wrap):
-        lines.append(body[i:i + wrap])
+    line = ""
+    for token in re.findall(r"\d*\D", body):
+        if line and len(line) + len(token) > wrap:
+            lines.append(line)
+            line = ""
+        line += token
+    lines.append(line)
     return "\n".join(lines) + "\n"

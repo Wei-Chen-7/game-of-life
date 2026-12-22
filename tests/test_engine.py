@@ -1,5 +1,7 @@
 """Tests for the vectorised engine: neighbour counting and the toroidal step."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -69,3 +71,33 @@ def test_evolved_does_not_mutate_original():
     g.evolved(10)
     assert np.array_equal(g.cells, before)
     assert g.generation == 0
+
+
+@pytest.mark.parametrize("shape", [(1, 1), (1, 7), (7, 1), (2, 2), (2, 5), (3, 4), (40, 9)])
+def test_neighbor_counts_match_brute_force_on_small_and_oblong_boards(shape):
+    """Wrapping stays exact when a cell can be its own neighbour, or counted twice."""
+    rng = np.random.default_rng(0)
+    for _ in range(10):
+        board = (rng.random(shape) < 0.5).astype(np.uint8)
+        assert np.array_equal(neighbor_counts(board), brute_force_neighbors(board))
+
+
+@pytest.mark.parametrize("value", [2, 255, 0.5, True])
+def test_any_nonzero_value_is_one_live_cell(value):
+    """A board drawn with values other than 1 evolves like the 0/1 board."""
+    board = np.zeros((5, 5), dtype=type(value))
+    board[2, 1:4] = value
+    assert np.array_equal(step(board), step(board != 0))
+    assert step(board).sum() == 3
+
+
+def test_grid_converts_to_an_array_without_warnings():
+    """`np.array(grid)` is an independent copy, on NumPy 1.x and 2.x alike."""
+    g = Grid.empty((4, 6)).place("block")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        copied = np.array(g)
+        assert np.array_equal(np.asarray(g), g.cells)
+        assert np.asarray(g, dtype=float).dtype == float
+    copied[:] = 0
+    assert g.population == 4

@@ -135,7 +135,7 @@ def find_highway(max_steps: int = 20000, period: int = HIGHWAY_PERIOD,
         states.append(ant.state)
 
     needed = confirm_cycles * period
-    for t in range(len(states) - needed - 1):
+    for t in range(len(states) - needed):
         r0, c0, d0 = states[t]
         r1, c1, d1 = states[t + period]
         if d1 != d0:

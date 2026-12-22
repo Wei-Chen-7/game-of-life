@@ -10,27 +10,31 @@ operations: count the eight neighbours of every cell at once, then apply the
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import convolve2d
 
 from .rules import LIFE, Rule
 
 __all__ = ["neighbor_counts", "step", "Grid"]
 
-# 3x3 kernel that sums the eight neighbours of each cell (the centre is 0 so a
-# cell never counts itself).  The kernel is symmetric, so convolution vs.
-# correlation makes no difference here.
-_NEIGHBOR_KERNEL = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], dtype=np.uint8)
-
 
 def neighbor_counts(board: np.ndarray) -> np.ndarray:
     """Return the number of live neighbours of every cell (toroidal).
 
-    Uses a single 2-D convolution with ``boundary="wrap"`` so the edges are
-    periodic.  The result is a ``uint8`` array the same shape as ``board`` with
-    values in ``0..8``.
+    Any non-zero entry is a live cell.  The board is copied into a frame one cell
+    larger on every side, filled from the opposite edges so they are periodic.
+    The 3x3 box sum is then separable — add three rows, then three columns — and
+    subtracting the cell itself leaves its eight neighbours.  The result is a
+    ``uint8`` array the same shape as ``board`` with values in ``0..8``.
     """
-    b = np.asarray(board, dtype=np.uint8)
-    return convolve2d(b, _NEIGHBOR_KERNEL, mode="same", boundary="wrap").astype(np.uint8)
+    b = (np.asarray(board) != 0).astype(np.uint8)
+    rows, cols = b.shape
+    if b.size == 0:
+        return b
+    p = np.empty((rows + 2, cols + 2), dtype=np.uint8)
+    p[1:-1, 1:-1] = b
+    p[0, 1:-1], p[-1, 1:-1] = b[-1], b[0]
+    p[:, 0], p[:, -1] = p[:, -2], p[:, 1]  # after the rows, so corners wrap too
+    triples = p[:-2] + p[1:-1] + p[2:]
+    return triples[:, :-2] + triples[:, 1:-1] + triples[:, 2:] - b
 
 
 def step(board: np.ndarray, rule: Rule = LIFE) -> np.ndarray:
@@ -156,8 +160,10 @@ class Grid:
             return np.array_equal(self.cells, other.cells)
         return np.array_equal(self.cells, np.asarray(other))
 
-    def __array__(self, dtype=None):
-        return self.cells.astype(dtype) if dtype else self.cells
+    def __array__(self, dtype=None, copy=None):
+        if copy is None:
+            return self.cells if dtype is None else self.cells.astype(dtype)
+        return np.array(self.cells, dtype=dtype, copy=copy)
 
     def __repr__(self) -> str:
         return (

@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import life  # noqa: E402  (imported first so the Agg backend is selected)
+import life  # noqa: E402, F401  (imported first so the Agg backend is selected)
 import matplotlib.pyplot as plt  # noqa: E402
 from life import Grid, board_figure  # noqa: E402
 
